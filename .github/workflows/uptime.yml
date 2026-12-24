@@ -1,0 +1,60 @@
+name: uptime-lingtibook
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check https://lingtibook.com/
+        id: chk
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -m 25 https://lingtibook.com/ || true)
+          echo "http_code=$code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" != "200" ]; then
+            echo "::error::lingtibook.com 返回 $code"
+            exit 1
+          fi
+
+      - name: 挂了 → 开 issue
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const q = { owner: context.repo.owner, repo: context.repo.repo, state: 'open', labels: 'uptime' };
+            const { data: issues } = await github.rest.issues.listForRepo(q);
+            if (!issues.length) {
+              await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo,
+                title: 'lingtibook.com 打不开了',
+                body: '自动巡检：https://lingtibook.com/ 没有返回 200（' + new Date().toISOString() + '）\n\n' +
+                      '去腾讯云控制台看：https://console.cloud.tencent.com/lighthouse/instance/index\n' +
+                      '本机排查：ssh lingti 然后 systemctl status mingli-web caddy',
+                labels: ['uptime']
+              });
+            }
+
+      - name: 好了 → 关 issue
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const q = { owner: context.repo.owner, repo: context.repo.repo, state: 'open', labels: 'uptime' };
+            const { data: issues } = await github.rest.issues.listForRepo(q);
+            for (const i of issues) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo, issue_number: i.number,
+                body: '已恢复：https://lingtibook.com/ 返回 200（' + new Date().toISOString() + '）'
+              });
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo, issue_number: i.number, state: 'closed'
+              });
+            }
