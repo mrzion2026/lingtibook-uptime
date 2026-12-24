@@ -1,0 +1,26 @@
+name: keepalive
+
+# GitHub 对「60 天没有提交」的仓库会自动停掉 schedule 定时任务。
+# 这个每月 1 号往 keepalive.txt 追一行并提交，保持仓库活跃，让 uptime 巡检不被停。
+
+on:
+  schedule:
+    - cron: "0 4 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: bump
+        run: |
+          echo "$(date -u +%FT%TZ)" >> keepalive.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add keepalive.txt
+          git commit -m "keepalive $(date -u +%F)" || true
+          git push || true
